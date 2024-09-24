@@ -1,149 +1,59 @@
+Connect to MongoDB:
+Establish a new client using the mongo.NewClient function.
+Pass in the connection string, which includes the MongoDB server address and port.
+Use the Connect method to establish a connection to the MongoDB server.
+Define a Go struct:
+Define a struct that represents the data you want to retrieve from MongoDB.
+Use the bson and json tags to specify the field names for encoding and decoding purposes.
+Make sure to match the field names in your MongoDB collection.
+Retrieve the collection instance:
+Use the Database method to specify the database you want to use.
+Use the Collection method to specify the collection you want to retrieve.
+Pass in the collection name as a string.
+Assign the resulting collection instance to a variable.
+Here's some sample code to illustrate these steps:
+
 package main
 
 import (
-	"log"
-	"postExample/parser"
-	"postExample/server"
-	"postExample/storage"
-)
-
-func main() {
-	// Initialize MongoDB connection
-	db, err := storage.InitMongoDB("mongodb://localhost:27017", "postDB")
-	if err != nil {
-		log.Fatalf("Failed to connect to MongoDB: %v", err)
-	}
-	defer db.Client().Disconnect(nil)
-
-	// Parse the data file
-	actions, err := parser.ParseFile("data.txt")
-	if err != nil {
-		log.Fatalf("Failed to parse file: %v", err)
-	}
-
-	// Store parsed data in MongoDB
-	err = storage.StoreActions(db, actions)
-	if err != nil {
-		log.Fatalf("Failed to store actions: %v", err)
-	}
-
-	// Start the web server
-	server.StartServer(db)
-}
-
-PARSER.GO
-
-package parser
-
-import (
-	"bufio"
-	"os"
-	"strings"
-)
-
-// ParseFile reads and parses the file into a slice of Action structs
-func ParseFile(fileName string) ([]Action, error) {
-	file, err := os.Open(fileName)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-
-	var actions []Action
-	var currentAction *Action
-
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := scanner.Text()
-
-		if strings.HasPrefix(line, ">>>") {
-			currentAction = &Action{}
-			actions = append(actions, *currentAction)
-			parseStartLine(currentAction, line)
-		} else if strings.HasPrefix(line, "---") {
-			parseActionLine(currentAction, line)
-		} else if strings.HasPrefix(line, "$$$") {
-			parseEndLine(currentAction, line)
-		}
-	}
-
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-
-	return actions, nil
-}
-
-// Define the functions parseStartLine, parseActionLine, parseEndLine here
-
-
-TYPES.GO
-
-package parser
-
-// Action represents a single action parsed from the file
-type Action struct {
-	Date          string // YYYY-MM-DD
-	TimeStarted   string // HH:MM:S.SSSS
-	IsComplete    bool   // Whether the action is complete
-	TimeCompleted string // HH:MM:S.SSSS (if completed)
-	ActionType    string // DSM, OPN, CLN
-}
-
-
-MONGODB.GO
-
-package storage
-
-import (
 	"context"
-	"postExample/parser"
+	"fmt"
+	"log"
 
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// InitMongoDB initializes a MongoDB client and returns a database instance
-func InitMongoDB(uri, dbName string) (*mongo.Database, error) {
-	clientOptions := options.Client().ApplyURI(uri)
-	client, err := mongo.Connect(context.TODO(), clientOptions)
+type User struct {
+	ID    string `bson:"_id" json:"id"`
+	Name  string `bson:"name" json:"name"`
+	Email string `bson:"email" json:"email"`
+}
+
+func main() {
+	// Connect to MongoDB
+	client, err := mongo.NewClient(options.Client().ApplyURI("mongodb://localhost:27017/"))
 	if err != nil {
-		return nil, err
+		log.Fatal(err)
+	}
+	err = client.Connect(context.TODO())
+	if err != nil {
+		log.Fatal(err)
 	}
 
-	return client.Database(dbName), nil
-}
+	// Define the collection instance
+	collection := client.Database("mydatabase").Collection("users")
 
-// StoreActions stores the parsed actions in MongoDB
-func StoreActions(db *mongo.Database, actions []parser.Action) error {
-	collection := db.Collection("actions")
-	for _, action := range actions {
-		_, err := collection.InsertOne(context.TODO(), action)
-		if err != nil {
-			return err
-		}
+	// Retrieve the data from the collection
+	var users []User
+	cursor, err := collection.Find(context.TODO(), bson.M{})
+	if err != nil {
+		log.Fatal(err)
 	}
-	return nil
+	err = cursor.All(context.TODO(), &users)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Println(users)
 }
-
-
-SERVER.GO
-
-package server
-
-import (
-	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/mongo"
-)
-
-func StartServer(db *mongo.Database) {
-	r := gin.Default()
-
-	// Set up routes here
-
-	r.Run(":8080") // Start the server on port 8080
-}
-
-
-
-
